@@ -19,7 +19,6 @@ class BaseMBC:
         self.filename = filename + ".ram"
         self.rombanks = rombanks
         self.carttype = carttype
-
         self.battery = battery
         self.rtc_enabled = rtc_enabled
 
@@ -33,8 +32,18 @@ class BaseMBC:
         self.external_ram_count = external_ram_count
         self.init_rambanks(external_ram_count)
 
-        # CGB flag overlaps with earlier game titles
-        self.cgb = bool(self.rombanks[0, 0x0143] >> 7)
+        # CGB flag at 0x0143 - bit 7 indicates CGB support
+        cgb_flag = self.rombanks[0, 0x0143]
+        self.cgb = bool(cgb_flag >> 7)
+
+        # Enhanced logging for debugging Japanese ROMs
+        logger.debug("ROM Header Analysis:")
+        logger.debug("  Title bytes (0x134-0x143): %s", 
+                    ' '.join('%02X' % self.rombanks[0, x] for x in range(0x0134, 0x0144)))
+        logger.debug("  CGB Flag (0x0143): 0x%02X (bit 7: %d)", cgb_flag, cgb_flag >> 7)
+        logger.debug("  Destination Code (0x014A): 0x%02X %s", 
+                    self.rombanks[0, 0x014A], '(Japanese)' if self.rombanks[0, 0x014A] == 0x00 else '(Non-Japanese)')
+
         self.gamename = self.getgamename(rombanks)
 
         self.memorymodel = 0
@@ -130,9 +139,6 @@ class BaseMBC:
 
     def getitem(self, address):
         if 0xA000 <= address < 0xC000:
-            # if not self.rambank_initialized:
-            #     logger.error("RAM banks not initialized: 0.4x", address)
-
             if not self.rambank_enabled:
                 return 0xFF
 
@@ -140,8 +146,6 @@ class BaseMBC:
                 return self.rtc.getregister(self.rambank_selected)
             else:
                 return self.rambanks[self.rambank_selected, address - 0xA000]
-        # else:
-        #     logger.error("Reading address invalid: %0.4x", address)
 
     def __repr__(self):
         return "\n".join(
@@ -153,7 +157,6 @@ class BaseMBC:
                 "Cartridge type: %s" % hex(self.carttype),
                 "Number of ROM banks: %s" % self.external_rom_count,
                 "Active ROM bank: %s" % self.rombank_selected,
-                # "Memory bank type: %s" % self.ROMBankController,
                 "Number of RAM banks: %s" % len(self.rambanks),
                 "Active RAM bank: %s" % self.rambank_selected,
                 "Battery: %s" % self.battery,
@@ -171,5 +174,3 @@ class ROMOnly(BaseMBC):
             logger.debug("Switching bank 0x%0.4x, 0x%0.2x", address, value)
         elif 0xA000 <= address < 0xC000:
             self.rambanks[self.rambank_selected, address - 0xA000] = value
-        # else:
-        #     logger.debug("Unexpected write to 0x%0.4x, value: 0x%0.2x", address, value)
